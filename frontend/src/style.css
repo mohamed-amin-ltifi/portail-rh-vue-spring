@@ -1,0 +1,15 @@
+:root {
+  --portal-primary: #2f4fd8;
+  --bs-primary: var(--portal-primary);
+  --bs-primary-rgb: 47, 79, 216;
+}
+body { background: #f4f6fb; }
+.btn-primary { --bs-btn-bg: var(--portal-primary); --bs-btn-border-color: var(--portal-primary); --bs-btn-hover-bg: #2640b3; --bs-btn-hover-border-color: #2640b3; }
+.navbar-brand .logo { width: 32px; height: 32px; border-radius: 8px; background: var(--portal-primary); color: #fff; display: inline-grid; place-items: center; }
+.stat-card .icon { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; font-size: 1.3rem; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 600; font-size: .85rem; color: #fff; flex-shrink: 0; }
+.table > :not(caption) > * > * { padding-top: .75rem; padding-bottom: .75rem; }
+.card { border: 0; box-shadow: 0 1px 3px rgba(16, 24, 40, .08); }
+.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.toast-container { z-index: 1100; }
+.progress { --bs-progress-bar-bg: var(--portal-primary); }
