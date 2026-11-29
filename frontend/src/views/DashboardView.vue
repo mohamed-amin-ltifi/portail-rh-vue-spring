@@ -1,50 +1,97 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { employeesApi } from '../api/client'
-import { formatSalary } from '../format'
+import { employeesApi, leavesApi } from '../api/client'
+import { session, isAdmin } from '../auth'
+import { formatSalary, formatDate, LEAVE_TYPES } from '../format'
+import LeaveBalanceCard from '../components/LeaveBalanceCard.vue'
 
 const stats = ref(null)
+const pending = ref([])
+const balance = ref(null)
 const error = ref('')
 
 onMounted(async () => {
   try {
-    stats.value = await employeesApi.stats()
+    const [s, p, b] = await Promise.all([
+      employeesApi.stats(),
+      leavesApi.search({ status: 'PENDING', size: 5, sort: 'startDate,asc' }).catch(() => null),
+      session.user?.employeeId ? leavesApi.balance() : null
+    ])
+    stats.value = s
+    pending.value = p?.content ?? []
+    balance.value = b
   } catch (e) {
     error.value = e.message || 'Impossible de charger les statistiques'
   }
 })
 
+const cards = computed(() => {
+  const s = stats.value
+  const list = [
+    { label: 'Employés', value: s.totalEmployees, icon: 'bi-people', bg: 'bg-primary-subtle text-primary', to: '/employes' },
+    { label: 'Absents aujourd\'hui', value: s.employeesOnLeaveToday, icon: 'bi-airplane', bg: 'bg-info-subtle text-info', to: '/conges' },
+    { label: 'Départements', value: s.totalDepartments, icon: 'bi-diagram-3', bg: 'bg-success-subtle text-success', to: '/departements' }
+  ]
+  if (isAdmin.value) {
+    list.push({ label: 'Demandes à traiter', value: s.pendingLeaveRequests, icon: 'bi-hourglass-split', bg: 'bg-warning-subtle text-warning', to: '/conges' })
+    list.push({ label: 'Salaire moyen', value: formatSalary(s.averageSalary), icon: 'bi-cash-coin', bg: 'bg-secondary-subtle text-secondary' })
+  }
+  return list
+})
+
 const maxCount = computed(() => Math.max(1, ...(stats.value?.employeesByDepartment ?? []).map((d) => d.count)))
 const pct = (n) => (stats.value?.totalEmployees ? Math.round((n / stats.value.totalEmployees) * 100) : 0)
+const firstName = computed(() => session.user?.displayName?.split(' ')[0])
 </script>
 
 <template>
-  <div class="d-flex justify-content-between align-items-center mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-      <h1 class="h3 mb-1">Tableau de bord</h1>
+      <h1 class="h3 mb-1">Bonjour {{ firstName }} 👋</h1>
       <p class="text-secondary mb-0">Vue d'ensemble des effectifs de l'entreprise</p>
     </div>
-    <RouterLink to="/employes" class="btn btn-primary"><i class="bi bi-people me-1"></i>Gérer les employés</RouterLink>
+    <RouterLink to="/conges" class="btn btn-primary"><i class="bi bi-calendar-plus me-1"></i>{{ isAdmin ? 'Gérer les congés' : 'Poser un congé' }}</RouterLink>
   </div>
 
   <div v-if="error" class="alert alert-danger">{{ error }}</div>
   <div v-else-if="!stats" class="text-center py-5"><div class="spinner-border text-primary"></div></div>
 
   <template v-else>
-    <div class="row g-3 mb-4">
-      <div class="col-sm-6 col-lg-3" v-for="card in [
-        { label: 'Employés', value: stats.totalEmployees, icon: 'bi-people', bg: 'bg-primary-subtle text-primary' },
-        { label: 'Actifs', value: stats.activeEmployees, icon: 'bi-person-check', bg: 'bg-success-subtle text-success' },
-        { label: 'Départements', value: stats.totalDepartments, icon: 'bi-diagram-3', bg: 'bg-info-subtle text-info' },
-        { label: 'Salaire moyen', value: formatSalary(stats.averageSalary), icon: 'bi-cash-coin', bg: 'bg-warning-subtle text-warning' }
-      ]" :key="card.label">
-        <div class="card stat-card h-100">
+    <div class="row g-3 mb-4 row-cols-1 row-cols-sm-2" :class="isAdmin ? 'row-cols-xl-5' : 'row-cols-lg-3'">
+      <div v-for="card in cards" :key="card.label" class="col">
+        <component :is="card.to ? 'RouterLink' : 'div'" :to="card.to" class="card stat-card h-100 text-decoration-none text-body">
           <div class="card-body d-flex align-items-center gap-3">
             <div class="icon" :class="card.bg"><i class="bi" :class="card.icon"></i></div>
             <div>
               <div class="text-secondary small">{{ card.label }}</div>
               <div class="fs-4 fw-semibold">{{ card.value }}</div>
             </div>
+          </div>
+        </component>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div v-if="balance" class="col-lg-5"><LeaveBalanceCard :balance="balance" /></div>
+      <div v-if="isAdmin || balance" :class="balance ? 'col-lg-7' : 'col-12'">
+        <div class="card h-100">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="h6 mb-0">{{ isAdmin ? 'Demandes en attente de validation' : 'Mes demandes en attente' }}</h2>
+              <RouterLink to="/conges" class="small">Tout voir</RouterLink>
+            </div>
+            <p v-if="!pending.length" class="text-secondary small mb-0"><i class="bi bi-check2-circle me-1"></i>Aucune demande en attente.</p>
+            <ul v-else class="list-group list-group-flush">
+              <li v-for="l in pending" :key="l.id" class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                <span>
+                  <span class="fw-semibold">{{ isAdmin ? l.employeeName : LEAVE_TYPES[l.type].label }}</span>
+                  <span class="small text-secondary d-block">
+                    <template v-if="isAdmin">{{ LEAVE_TYPES[l.type].label }} · </template>{{ formatDate(l.startDate) }} → {{ formatDate(l.endDate) }}
+                  </span>
+                </span>
+                <span class="badge text-bg-light border">{{ l.workingDays }} j</span>
+              </li>
+            </ul>
           </div>
         </div>
       </div>

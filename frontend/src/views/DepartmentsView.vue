@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { departmentsApi, ApiError } from '../api/client'
 import { notify } from '../toast'
+import { isAdmin } from '../auth'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 
 const departments = ref([])
@@ -82,7 +83,7 @@ onMounted(load)
   </div>
 
   <div class="row g-3">
-    <div class="col-lg-4 order-lg-2">
+    <div v-if="isAdmin" class="col-lg-4 order-lg-2">
       <div class="card">
         <form class="card-body" novalidate @submit.prevent="save">
           <h2 class="h6 mb-3">{{ form.id ? 'Modifier le département' : 'Nouveau département' }}</h2>
@@ -106,12 +107,12 @@ onMounted(load)
       </div>
     </div>
 
-    <div class="col-lg-8 order-lg-1">
+    <div :class="isAdmin ? 'col-lg-8 order-lg-1' : 'col-12'">
       <div v-if="error" class="alert alert-danger">{{ error }}</div>
       <div v-else-if="loading" class="text-center py-5"><div class="spinner-border text-primary"></div></div>
       <div v-else-if="!departments.length" class="card card-body text-center text-secondary py-5">Aucun département pour l'instant.</div>
       <div v-else class="row g-3">
-        <div v-for="d in departments" :key="d.id" class="col-md-6">
+        <div v-for="d in departments" :key="d.id" :class="isAdmin ? 'col-md-6' : 'col-md-6 col-lg-4'">
           <div class="card h-100" :class="{ 'border border-primary': form.id === d.id }">
             <div class="card-body d-flex flex-column">
               <div class="d-flex justify-content-between align-items-start mb-2">
@@ -123,8 +124,8 @@ onMounted(load)
                 <RouterLink :to="{ path: '/employes', query: { departmentId: d.id } }" class="btn btn-sm btn-outline-primary">
                   <i class="bi bi-people me-1"></i>Voir
                 </RouterLink>
-                <button class="btn btn-sm btn-outline-secondary" @click="edit(d)"><i class="bi bi-pencil me-1"></i>Modifier</button>
-                <button class="btn btn-sm btn-outline-danger ms-auto" :disabled="d.employeeCount > 0"
+                <button v-if="isAdmin" class="btn btn-sm btn-outline-secondary" @click="edit(d)"><i class="bi bi-pencil me-1"></i>Modifier</button>
+                <button v-if="isAdmin" class="btn btn-sm btn-outline-danger ms-auto" :disabled="d.employeeCount > 0"
                         :title="d.employeeCount > 0 ? 'Réaffectez d\'abord les employés' : 'Supprimer'" @click="toDelete = d">
                   <i class="bi bi-trash"></i><span class="visually-hidden">Supprimer</span>
                 </button>

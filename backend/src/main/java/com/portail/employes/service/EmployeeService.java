@@ -9,15 +9,21 @@ import com.portail.employes.exception.ResourceNotFoundException;
 import com.portail.employes.model.Department;
 import com.portail.employes.model.Employee;
 import com.portail.employes.model.EmployeeStatus;
+import com.portail.employes.model.LeaveStatus;
+import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
+import com.portail.employes.repository.LeaveRequestRepository;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -26,17 +32,52 @@ public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
+    private final LeaveRequestRepository leaveRepository;
+    private final AppUserRepository userRepository;
+    private final Clock clock;
 
-    public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository) {
+    public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
+                           LeaveRequestRepository leaveRepository, AppUserRepository userRepository, Clock clock) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
+        this.leaveRepository = leaveRepository;
+        this.userRepository = userRepository;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<EmployeeResponse> search(String query, Long departmentId, EmployeeStatus status, Pageable pageable) {
-        String pattern = StringUtils.hasText(query) ? "%" + query.trim().toLowerCase() + "%" : null;
-        return PageResponse.from(employeeRepository.search(pattern, departmentId, status, pageable)
+        return PageResponse.from(employeeRepository.search(likePattern(query), departmentId, status, pageable)
                 .map(EmployeeResponse::from));
+    }
+
+    /** CSV (semicolon-separated, UTF-8 with BOM so Excel opens accents correctly). */
+    @Transactional(readOnly = true)
+    public String exportCsv(String query, Long departmentId, EmployeeStatus status) {
+        StringBuilder csv = new StringBuilder("\uFEFF");
+        csv.append("Nom;Prénom;Email;Téléphone;Poste;Département;Date d'embauche;Salaire;Statut\n");
+        employeeRepository.search(likePattern(query), departmentId, status,
+                        Pageable.unpaged(Sort.by("lastName", "firstName")))
+                .forEach(e -> csv.append(String.join(";",
+                        cell(e.getLastName()), cell(e.getFirstName()), cell(e.getEmail()), cell(e.getPhone()),
+                        cell(e.getJobTitle()), cell(e.getDepartment() != null ? e.getDepartment().getName() : null),
+                        cell(e.getHireDate() != null ? e.getHireDate().toString() : null),
+                        cell(e.getSalary() != null ? e.getSalary().toPlainString() : null),
+                        cell(e.getStatus().name()))).append('\n'));
+        return csv.toString();
+    }
+
+    private static String cell(String value) {
+        if (value == null) {
+            return "";
+        }
+        // Neutralise spreadsheet formula injection, then quote.
+        String v = value.matches("^[=+\\-@].*") ? "'" + value : value;
+        return '"' + v.replace("\"", "\"\"") + '"';
+    }
+
+    private static String likePattern(String query) {
+        return StringUtils.hasText(query) ? "%" + query.trim().toLowerCase() + "%" : null;
     }
 
     @Transactional(readOnly = true)
@@ -65,7 +106,10 @@ public class EmployeeService {
     }
 
     public void delete(Long id) {
-        employeeRepository.delete(getEntity(id));
+        Employee employee = getEntity(id);
+        leaveRepository.deleteByEmployeeId(id);
+        userRepository.deleteByEmployeeId(id);
+        employeeRepository.delete(employee);
     }
 
     @Transactional(readOnly = true)
@@ -81,6 +125,8 @@ public class EmployeeService {
                 employeeRepository.countByStatus(EmployeeStatus.INACTIVE),
                 departmentRepository.count(),
                 avg != null ? avg.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO,
+                leaveRepository.countByStatus(LeaveStatus.PENDING),
+                leaveRepository.countEmployeesOnLeave(LocalDate.now(clock)),
                 byDepartment);
     }
 

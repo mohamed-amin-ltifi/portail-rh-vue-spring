@@ -9,13 +9,15 @@ import com.portail.employes.exception.ResourceNotFoundException;
 import com.portail.employes.model.Department;
 import com.portail.employes.model.Employee;
 import com.portail.employes.model.EmployeeStatus;
+import com.portail.employes.model.LeaveStatus;
+import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
+import com.portail.employes.repository.LeaveRequestRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -23,7 +25,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,13 +46,22 @@ class EmployeeServiceTest {
     @Mock
     private DepartmentRepository departmentRepository;
 
-    @InjectMocks
+    @Mock
+    private LeaveRequestRepository leaveRepository;
+
+    @Mock
+    private AppUserRepository userRepository;
+
+    private static final LocalDate TODAY = LocalDate.of(2026, 6, 10);
+
     private EmployeeService employeeService;
 
     private Department it;
 
     @BeforeEach
     void setUp() {
+        Clock clock = Clock.fixed(TODAY.atStartOfDay(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
+        employeeService = new EmployeeService(employeeRepository, departmentRepository, leaveRepository, userRepository, clock);
         it = new Department("Informatique", "Dev");
         it.setId(1L);
     }
@@ -144,7 +157,31 @@ class EmployeeServiceTest {
 
         employeeService.delete(3L);
 
+        verify(leaveRepository).deleteByEmployeeId(3L);
+        verify(userRepository).deleteByEmployeeId(3L);
         verify(employeeRepository).delete(existing);
+    }
+
+    @Test
+    void exportCsv_quotesCellsAndNeutralisesFormulas() {
+        Employee e = new Employee();
+        e.setFirstName("=HYPERLINK(\"x\")");
+        e.setLastName("Benali");
+        e.setEmail("sarah@entreprise.fr");
+        e.setJobTitle("Dev; \"senior\"");
+        e.setHireDate(LocalDate.of(2021, 3, 15));
+        e.setSalary(new BigDecimal("48000.00"));
+        e.setStatus(EmployeeStatus.ACTIVE);
+        e.setDepartment(it);
+        when(employeeRepository.search(eq("%ben%"), eq(null), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(e)));
+
+        String csv = employeeService.exportCsv("Ben", null, null);
+
+        String[] lines = csv.split("\n");
+        assertThat(lines[0]).startsWith("\uFEFFNom;Prénom;Email");
+        assertThat(lines[1]).isEqualTo("\"Benali\";\"'=HYPERLINK(\"\"x\"\")\";\"sarah@entreprise.fr\";;"
+                + "\"Dev; \"\"senior\"\"\";\"Informatique\";\"2021-03-15\";\"48000.00\";\"ACTIVE\"");
     }
 
     @Test
@@ -170,12 +207,16 @@ class EmployeeServiceTest {
         when(employeeRepository.averageSalary()).thenReturn(new BigDecimal("45333.3333"));
         when(departmentRepository.countEmployeesByDepartment())
                 .thenReturn(List.<Object[]>of(new Object[]{1L, "Informatique", 4L}));
+        when(leaveRepository.countByStatus(LeaveStatus.PENDING)).thenReturn(3L);
+        when(leaveRepository.countEmployeesOnLeave(TODAY)).thenReturn(1L);
 
         StatsResponse stats = employeeService.stats();
 
         assertThat(stats.totalEmployees()).isEqualTo(4);
         assertThat(stats.activeEmployees()).isEqualTo(2);
         assertThat(stats.averageSalary()).isEqualByComparingTo("45333.33");
+        assertThat(stats.pendingLeaveRequests()).isEqualTo(3);
+        assertThat(stats.employeesOnLeaveToday()).isEqualTo(1);
         assertThat(stats.employeesByDepartment())
                 .containsExactly(new StatsResponse.DepartmentCount(1L, "Informatique", 4L));
     }

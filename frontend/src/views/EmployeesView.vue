@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { employeesApi, departmentsApi } from '../api/client'
 import { STATUSES, formatSalary, formatDate, initials, avatarColor } from '../format'
 import { notify } from '../toast'
+import { isAdmin } from '../auth'
 import EmployeeForm from '../components/EmployeeForm.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 
@@ -58,6 +59,18 @@ const sortIcon = (field) => paging.sortField !== field ? 'bi-arrow-down-up text-
 
 function goTo(p) { paging.page = p; load() }
 
+const exporting = ref(false)
+async function exportCsv() {
+  exporting.value = true
+  try {
+    await employeesApi.exportCsv({ ...filters, sort: undefined })
+  } catch (e) {
+    notify(e.message, 'danger')
+  } finally {
+    exporting.value = false
+  }
+}
+
 function resetFilters() {
   filters.q = ''
   filters.departmentId = null
@@ -97,7 +110,12 @@ onMounted(async () => {
       <h1 class="h3 mb-1">Employés</h1>
       <p class="text-secondary mb-0">{{ page ? page.totalElements : '…' }} employé(s) trouvé(s)</p>
     </div>
-    <button class="btn btn-primary" @click="editing = null"><i class="bi bi-person-plus me-1"></i>Nouvel employé</button>
+    <div v-if="isAdmin" class="d-flex gap-2">
+      <button class="btn btn-outline-secondary" :disabled="exporting" @click="exportCsv">
+        <span v-if="exporting" class="spinner-border spinner-border-sm me-1"></span><i v-else class="bi bi-download me-1"></i>Exporter CSV
+      </button>
+      <button class="btn btn-primary" @click="editing = null"><i class="bi bi-person-plus me-1"></i>Nouvel employé</button>
+    </div>
   </div>
 
   <div class="card mb-3">
@@ -137,14 +155,14 @@ onMounted(async () => {
             <th class="sortable" @click="sortBy('jobTitle')">Poste <i class="bi" :class="sortIcon('jobTitle')"></i></th>
             <th>Département</th>
             <th class="sortable" @click="sortBy('hireDate')">Embauche <i class="bi" :class="sortIcon('hireDate')"></i></th>
-            <th class="sortable text-end" @click="sortBy('salary')">Salaire <i class="bi" :class="sortIcon('salary')"></i></th>
+            <th v-if="isAdmin" class="sortable text-end" @click="sortBy('salary')">Salaire <i class="bi" :class="sortIcon('salary')"></i></th>
             <th>Statut</th>
             <th class="text-end pe-3">Actions</th>
           </tr>
         </thead>
         <tbody :class="{ 'opacity-50': loading }">
           <tr v-if="page && !page.content.length">
-            <td colspan="7" class="text-center text-secondary py-5">
+            <td :colspan="isAdmin ? 7 : 6" class="text-center text-secondary py-5">
               <i class="bi bi-inbox fs-2 d-block mb-2"></i>Aucun employé ne correspond à ces critères.
             </td>
           </tr>
@@ -153,7 +171,9 @@ onMounted(async () => {
               <div class="d-flex align-items-center gap-2">
                 <span class="avatar" :style="{ background: avatarColor(emp.id) }">{{ initials(emp) }}</span>
                 <div>
-                  <div class="fw-semibold">{{ emp.firstName }} {{ emp.lastName }}</div>
+                  <RouterLink :to="`/employes/${emp.id}`" class="fw-semibold text-body text-decoration-none">
+                    {{ emp.firstName }} {{ emp.lastName }}
+                  </RouterLink>
                   <div class="small text-secondary">{{ emp.email }}</div>
                 </div>
               </div>
@@ -161,15 +181,20 @@ onMounted(async () => {
             <td>{{ emp.jobTitle }}</td>
             <td>{{ emp.departmentName ?? '—' }}</td>
             <td>{{ formatDate(emp.hireDate) }}</td>
-            <td class="text-end">{{ formatSalary(emp.salary) }}</td>
+            <td v-if="isAdmin" class="text-end">{{ formatSalary(emp.salary) }}</td>
             <td><span class="badge" :class="STATUSES[emp.status].badge">{{ STATUSES[emp.status].label }}</span></td>
             <td class="text-end pe-3 text-nowrap">
+              <RouterLink :to="`/employes/${emp.id}`" class="btn btn-sm btn-outline-primary" :class="{ 'me-1': isAdmin }" title="Voir la fiche">
+                <i class="bi bi-eye"></i><span class="visually-hidden">Voir la fiche</span>
+              </RouterLink>
+              <template v-if="isAdmin">
               <button class="btn btn-sm btn-outline-secondary me-1" title="Modifier" @click="editing = emp">
                 <i class="bi bi-pencil"></i><span class="visually-hidden">Modifier</span>
               </button>
               <button class="btn btn-sm btn-outline-danger" title="Supprimer" @click="toDelete = emp">
                 <i class="bi bi-trash"></i><span class="visually-hidden">Supprimer</span>
               </button>
+              </template>
             </td>
           </tr>
         </tbody>

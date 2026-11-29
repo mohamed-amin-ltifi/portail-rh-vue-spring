@@ -13,3 +13,22 @@ export const initials = (e) => `${e.firstName?.[0] ?? ''}${e.lastName?.[0] ?? ''
 
 const COLORS = ['#2f4fd8', '#0e9f6e', '#d97706', '#c026d3', '#0891b2', '#dc2626', '#4f46e5']
 export const avatarColor = (id) => COLORS[(id ?? 0) % COLORS.length]
+
+export const LEAVE_TYPES = {
+  PAID_LEAVE: { label: 'Congés payés', icon: 'bi-sun' },
+  RTT: { label: 'RTT', icon: 'bi-clock-history' },
+  SICK: { label: 'Arrêt maladie', icon: 'bi-bandaid' },
+  UNPAID: { label: 'Sans solde', icon: 'bi-wallet2' }
+}
+
+export const LEAVE_STATUSES = {
+  PENDING: { label: 'En attente', badge: 'text-bg-warning' },
+  APPROVED: { label: 'Validée', badge: 'text-bg-success' },
+  REJECTED: { label: 'Refusée', badge: 'text-bg-danger' },
+  CANCELLED: { label: 'Annulée', badge: 'text-bg-secondary' }
+}
+
+export const todayIso = () => {
+  const d = new Date()
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}

@@ -27,4 +27,10 @@ public record EmployeeResponse(
                 e.getPhone(), e.getJobTitle(), e.getSalary(), e.getHireDate(), e.getStatus(),
                 d != null ? d.getId() : null, d != null ? d.getName() : null);
     }
+
+    /** Salary is confidential: only administrators can see it. */
+    public EmployeeResponse withoutSalary() {
+        return new EmployeeResponse(id, firstName, lastName, email, phone, jobTitle, null, hireDate,
+                status, departmentId, departmentName);
+    }
 }

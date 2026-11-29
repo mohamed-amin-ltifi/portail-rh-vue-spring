@@ -13,3 +13,13 @@ body { background: #f4f6fb; }
 .sortable { cursor: pointer; user-select: none; white-space: nowrap; }
 .toast-container { z-index: 1100; }
 .progress { --bs-progress-bar-bg: var(--portal-primary); }
+.avatar-sm { width: 30px; height: 30px; font-size: .8rem; }
+.login-page { min-height: 100vh; background: linear-gradient(135deg, #2f4fd8 0%, #1e2f86 100%); }
+.login-card { max-width: 420px; }
+.leave-type { width: 32px; height: 32px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--bs-primary-bg-subtle); color: var(--portal-primary); }
+.balance-ring { --p: 0; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--portal-primary) calc(var(--p) * 1%), #e5e8f2 0); }
+.balance-ring > div { width: 76px; height: 76px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+:root { --bs-link-color: #2f4fd8; --bs-link-color-rgb: 47, 79, 216; --bs-link-hover-color: #2640b3; --bs-link-hover-color-rgb: 38, 64, 179; }
+.btn-outline-primary { --bs-btn-color: var(--portal-primary); --bs-btn-border-color: var(--portal-primary); --bs-btn-hover-bg: var(--portal-primary); --bs-btn-hover-border-color: var(--portal-primary); --bs-btn-active-bg: #2640b3; --bs-btn-active-border-color: #2640b3; }
+.pagination { --bs-pagination-active-bg: var(--portal-primary); --bs-pagination-active-border-color: var(--portal-primary); --bs-pagination-color: var(--portal-primary); }

@@ -1,20 +1,37 @@
 # Portail web d'entreprise — Gestion des employés
 
-Application full-stack de gestion des employés : un front-end **VueJS 3 + Bootstrap 5** qui consomme une API REST **Spring Boot 3** dont la couche d'accès aux données repose sur **Hibernate (JPA)** et **PostgreSQL**. Le back-end est couvert par des tests unitaires et d'intégration **JUnit 5 + Mockito**.
+Application full-stack de gestion des employés et des congés : un front-end **VueJS 3 + Bootstrap 5** qui consomme une API REST **Spring Boot 3** sécurisée par **JWT**, dont la couche d'accès aux données repose sur **Hibernate (JPA)** et **PostgreSQL**. Le back-end est couvert par des tests unitaires et d'intégration **JUnit 5 + Mockito**.
 
 ## Fonctionnalités
 
-- **Tableau de bord** : effectif total, employés actifs, nombre de départements, salaire moyen, effectif par département et répartition par statut.
-- **Employés** : liste paginée et triable, recherche plein texte (nom, email, poste), filtres par département et par statut, création / modification dans une fenêtre modale avec validation, suppression avec confirmation.
-- **Départements** : création, renommage, suppression (refusée tant que des employés y sont rattachés), lien direct vers les employés du département.
-- Erreurs de validation renvoyées par l'API au format `ProblemDetail` (RFC 7807) et affichées champ par champ dans les formulaires.
+- **Authentification et rôles** (Spring Security, JWT HS256, mots de passe BCrypt) :
+  - `ADMIN` (RH) : accès complet, voit les salaires, valide les congés, gère les comptes ;
+  - `EMPLOYEE` : consulte l'annuaire (sans les salaires) et gère ses propres demandes de congé.
+- **Gestion des congés** : demande → validation / refus (avec commentaire) → annulation possible tant que le congé n'a pas commencé.
+  - calcul automatique des jours ouvrés, hors week-ends et **jours fériés français** (y compris Pâques, Ascension, Pentecôte) ;
+  - détection des chevauchements avec les demandes en cours ou validées ;
+  - **solde annuel de congés payés** (25 jours, configurable) : pris, en attente, restants.
+- **Tableau de bord** : effectif, absents du jour, demandes à traiter, salaire moyen (admin), effectif par département, répartition par statut, solde personnel.
+- **Employés** : liste paginée et triable, recherche plein texte, filtres par département et par statut, création / modification / suppression, **export CSV** (compatible Excel, protégé contre l'injection de formules).
+- **Fiche employé** : informations, ancienneté, solde et historique des congés, création du compte d'accès au portail.
+- **Départements** : création, renommage, suppression (refusée tant que des employés y sont rattachés).
+- **Compte utilisateur** : changement de mot de passe, expiration de session gérée côté client.
+- Erreurs renvoyées au format `ProblemDetail` (RFC 7807) et affichées champ par champ dans les formulaires.
+
+### Comptes de démonstration
+
+| Identifiant | Mot de passe | Rôle |
+|---|---|---|
+| `admin` | `admin123` | Administrateur RH |
+| `sarah.benali` | `employe123` | Employée |
+| `thomas.martin` | `employe123` | Employé |
 
 ## Stack technique
 
 | Couche | Technologies |
 |---|---|
 | Front-end | VueJS 3 (Composition API), Vue Router, Bootstrap 5, Bootstrap Icons, Vite |
-| Back-end | Java 21, Spring Boot 3.5 (Web, Data JPA, Validation), Maven |
+| Back-end | Java 21, Spring Boot 3.5 (Web, Data JPA, Validation, Security, OAuth2 Resource Server), Maven |
 | Persistance | Hibernate / JPA, PostgreSQL 16 |
 | Tests | JUnit 5, Mockito, AssertJ, MockMvc, H2 (mode PostgreSQL) |
 
@@ -22,16 +39,35 @@ Application full-stack de gestion des employés : un front-end **VueJS 3 + Boots
 
 ```
 frontend/  (Vue 3 + Bootstrap)          backend/  (Spring Boot)
-  views/  ──fetch /api──▶  web/        contrôleurs REST + gestion des erreurs
-  components/              service/    règles métier (unicité email, suppression département…)
-  api/client.js            repository/ Spring Data JPA + requêtes JPQL (recherche, agrégats)
-                           model/      entités Hibernate : Employee ──N:1──▶ Department
+  views/  ──fetch /api──▶  security/   filtre JWT + règles d'accès par rôle
+  components/  (Bearer)    web/        contrôleurs REST + gestion des erreurs
+  api/client.js            service/    règles métier (congés, soldes, jours ouvrés, unicité…)
+  auth.js                  repository/ Spring Data JPA + requêtes JPQL (recherche, agrégats)
+                           model/      entités Hibernate :
+                                         Employee ──N:1──▶ Department
+                                         LeaveRequest ──N:1──▶ Employee
+                                         AppUser ──1:1──▶ Employee
                                  │
                                  ▼
                             PostgreSQL
 ```
 
 ## API REST
+
+Toutes les routes (sauf la connexion) exigent l'en-tête `Authorization: Bearer <token>`.
+
+| Méthode | URL | Accès | Description |
+|---|---|---|---|
+| POST | `/api/auth/login` | public | Connexion, renvoie le JWT |
+| GET | `/api/auth/me` | connecté | Utilisateur courant |
+| PUT | `/api/auth/password` | connecté | Changement de mot de passe |
+| GET | `/api/leaves?status=&employeeId=` | connecté | Demandes (les employés ne voient que les leurs) |
+| GET | `/api/leaves/balance?employeeId=&year=` | connecté | Solde de congés payés |
+| POST | `/api/leaves` | connecté | Nouvelle demande |
+| POST | `/api/leaves/{id}/approve` · `/reject` | admin | Validation / refus |
+| POST | `/api/leaves/{id}/cancel` | demandeur ou admin | Annulation |
+| GET | `/api/employees/export` | admin | Export CSV |
+| GET / POST | `/api/employees/{id}/account` | admin | Compte d'accès de l'employé |
 
 | Méthode | URL | Description |
 |---|---|---|
@@ -62,7 +98,7 @@ npm install
 npm run dev
 ```
 
-Variables d'environnement du back-end : `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `CORS_ORIGINS`, `SEED_DATA` (`false` pour ne pas insérer les données de démonstration).
+Variables d'environnement du back-end : `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (32 caractères minimum, **à définir en production**), `CORS_ORIGINS`, `SEED_DATA` (`false` pour ne pas insérer les données de démonstration).
 
 ## Tests
 
@@ -71,9 +107,10 @@ cd backend
 mvn test
 ```
 
-33 tests, sans base de données externe (H2 en mode PostgreSQL) :
+71 tests, sans base de données externe (H2 en mode PostgreSQL) :
 
-- **Tests unitaires (Mockito)** — `EmployeeServiceTest`, `DepartmentServiceTest` : règles métier isolées avec des repositories simulés.
-- **Tests de la couche web** — `EmployeeControllerTest` (`@WebMvcTest`) : codes HTTP, validation, format des erreurs.
+- **Tests unitaires (Mockito)** — `EmployeeServiceTest`, `DepartmentServiceTest`, `LeaveServiceTest` : règles métier isolées (chevauchements, solde insuffisant, droits du demandeur, workflow de validation, export CSV), avec une horloge figée pour des dates reproductibles.
+- **Calcul des jours ouvrés** — `WorkingDaysTest` : date de Pâques, jours fériés fixes et mobiles.
+- **Tests de la couche web** — `EmployeeControllerTest` (`@WebMvcTest` + Spring Security) : codes HTTP, validation, 401 / 403 selon le rôle, masquage du salaire.
 - **Tests de la couche de données** — `EmployeeRepositoryTest` (`@DataJpaTest`) : requêtes JPQL de recherche, pagination, agrégats, contrainte d'unicité.
-- **Tests d'intégration** — `EmployeeApiIntegrationTest` (`@SpringBootTest`) : scénarios complets HTTP → service → Hibernate → base.
+- **Tests d'intégration** — `EmployeeApiIntegrationTest`, `SecurityAndLeaveIntegrationTest` (`@SpringBootTest`) : scénarios complets avec de vrais JWT — connexion, contrôle d'accès, workflow de congé de bout en bout, création de compte, changement de mot de passe.

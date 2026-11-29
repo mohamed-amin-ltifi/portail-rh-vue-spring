@@ -5,10 +5,15 @@ import com.portail.employes.dto.PageResponse;
 import com.portail.employes.exception.ConflictException;
 import com.portail.employes.exception.ResourceNotFoundException;
 import com.portail.employes.model.EmployeeStatus;
+import com.portail.employes.security.SecurityConfig;
+import com.portail.employes.service.AccountService;
 import com.portail.employes.service.EmployeeService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -25,6 +30,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(EmployeeController.class)
+@Import(SecurityConfig.class)
+@WithMockUser(username = "admin", roles = "ADMIN")
 class EmployeeControllerTest {
 
     @Autowired
@@ -32,6 +39,9 @@ class EmployeeControllerTest {
 
     @MockitoBean
     private EmployeeService employeeService;
+
+    @MockitoBean
+    private AccountService accountService;
 
     private static final EmployeeResponse SARAH = new EmployeeResponse(1L, "Sarah", "Benali", "sarah@entreprise.fr",
             null, "Développeuse", new BigDecimal("48000"), LocalDate.of(2021, 3, 15), EmployeeStatus.ACTIVE, 1L, "Informatique");
@@ -101,5 +111,43 @@ class EmployeeControllerTest {
     void delete_returns204() throws Exception {
         mvc.perform(delete("/api/employees/1")).andExpect(status().isNoContent());
         verify(employeeService).delete(1L);
+    }
+
+    @Test
+    @WithAnonymousUser
+    void anonymousRequestsAreRejectedWith401() throws Exception {
+        mvc.perform(get("/api/employees")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(employeeService);
+    }
+
+    @Test
+    @WithMockUser(username = "sarah", roles = "EMPLOYEE")
+    void employeesCanReadButSalaryIsHidden() throws Exception {
+        when(employeeService.findById(1L)).thenReturn(SARAH);
+
+        mvc.perform(get("/api/employees/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastName").value("Benali"))
+                .andExpect(jsonPath("$.salary").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "sarah", roles = "EMPLOYEE")
+    void employeesCannotWriteOrExport() throws Exception {
+        mvc.perform(post("/api/employees").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/employees/1")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/employees/export")).andExpect(status().isForbidden());
+        verifyNoInteractions(employeeService);
+    }
+
+    @Test
+    void export_returnsCsvAttachment() throws Exception {
+        when(employeeService.exportCsv("ben", null, null)).thenReturn("Nom;Prénom\n\"Benali\";\"Sarah\"\n");
+
+        mvc.perform(get("/api/employees/export").param("q", "ben"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"employes.csv\""))
+                .andExpect(content().contentTypeCompatibleWith("text/csv"));
     }
 }

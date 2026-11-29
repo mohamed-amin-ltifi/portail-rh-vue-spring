@@ -2,14 +2,17 @@ package com.portail.employes.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
+import com.portail.employes.repository.LeaveRequestRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -21,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@WithMockUser(username = "admin", roles = "ADMIN")
 class EmployeeApiIntegrationTest {
 
     @Autowired
@@ -35,8 +39,16 @@ class EmployeeApiIntegrationTest {
     @Autowired
     private DepartmentRepository departmentRepository;
 
+    @Autowired
+    private LeaveRequestRepository leaveRepository;
+
+    @Autowired
+    private AppUserRepository userRepository;
+
     @AfterEach
     void cleanUp() {
+        leaveRepository.deleteAll();
+        userRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();
     }

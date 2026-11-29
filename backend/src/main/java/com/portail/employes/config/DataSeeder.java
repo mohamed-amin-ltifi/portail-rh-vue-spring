@@ -1,21 +1,31 @@
 package com.portail.employes.config;
 
-import com.portail.employes.model.Department;
-import com.portail.employes.model.Employee;
-import com.portail.employes.model.EmployeeStatus;
+import com.portail.employes.model.*;
+import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
+import com.portail.employes.repository.LeaveRequestRepository;
+import com.portail.employes.service.WorkingDays;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
+import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
 
-/** Inserts demo data on first start when the database is empty. Disable with app.seed-data=false. */
+/**
+ * Inserts demo data on first start when the database is empty. Disable with app.seed-data=false.
+ * Demo accounts: admin / admin123 (RH), sarah.benali / employe123 and thomas.martin / employe123.
+ */
 @Component
 @ConditionalOnProperty(name = "app.seed-data", havingValue = "true", matchIfMissing = true)
 public class DataSeeder implements CommandLineRunner {
@@ -24,19 +34,35 @@ public class DataSeeder implements CommandLineRunner {
 
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
+    private final AppUserRepository userRepository;
+    private final LeaveRequestRepository leaveRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
     private int sequence = 1;
 
-    public DataSeeder(DepartmentRepository departmentRepository, EmployeeRepository employeeRepository) {
+    public DataSeeder(DepartmentRepository departmentRepository, EmployeeRepository employeeRepository,
+                      AppUserRepository userRepository, LeaveRequestRepository leaveRepository,
+                      PasswordEncoder passwordEncoder, Clock clock) {
         this.departmentRepository = departmentRepository;
         this.employeeRepository = employeeRepository;
+        this.userRepository = userRepository;
+        this.leaveRepository = leaveRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.clock = clock;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
-        if (departmentRepository.count() > 0) {
-            return;
+        if (departmentRepository.count() == 0) {
+            seedDirectory();
         }
+        if (userRepository.count() == 0) {
+            seedAccountsAndLeaves();
+        }
+    }
+
+    private void seedDirectory() {
         Department it = departmentRepository.save(new Department("Informatique", "Développement et infrastructure"));
         Department rh = departmentRepository.save(new Department("Ressources humaines", "Recrutement et gestion du personnel"));
         Department fin = departmentRepository.save(new Department("Finance", "Comptabilité et contrôle de gestion"));
@@ -54,7 +80,59 @@ public class DataSeeder implements CommandLineRunner {
         employee("Mehdi", "Rousseau", "Directeur commercial", "70000", "2016-05-30", EmployeeStatus.ACTIVE, com);
         employee("Léa", "Garnier", "Chargée de clientèle", "34000", "2024-02-26", EmployeeStatus.ACTIVE, com);
         employee("Nicolas", "Fontaine", "Stagiaire développement", null, "2025-09-01", EmployeeStatus.ACTIVE, it);
-        log.info("Données de démonstration insérées");
+        log.info("Annuaire de démonstration inséré");
+    }
+
+    private void seedAccountsAndLeaves() {
+        Employee camille = byEmail("camille.dubois@entreprise.fr");
+        userRepository.save(new AppUser("admin", passwordEncoder.encode("admin123"), Role.ADMIN, camille));
+        Employee sarah = byEmail("sarah.benali@entreprise.fr");
+        Employee thomas = byEmail("thomas.martin@entreprise.fr");
+        userRepository.save(new AppUser("sarah.benali", passwordEncoder.encode("employe123"), Role.EMPLOYEE, sarah));
+        userRepository.save(new AppUser("thomas.martin", passwordEncoder.encode("employe123"), Role.EMPLOYEE, thomas));
+
+        LocalDate today = LocalDate.now(clock);
+        LocalDate nextMonday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        // Kept inside the current calendar year so the demo balance is meaningful.
+        LocalDate sameYearAnchor = nextMonday.getYear() == today.getYear() ? nextMonday : today;
+
+        leave(byEmail("yasmine.haddad@entreprise.fr"), LeaveType.PAID_LEAVE, today.minusDays(2), today.plusDays(5),
+                LeaveStatus.APPROVED, "Vacances");
+        leave(sarah, LeaveType.PAID_LEAVE, sameYearAnchor, sameYearAnchor.plusDays(4), LeaveStatus.PENDING, "Congés d'hiver");
+        leave(sarah, LeaveType.RTT, today.minusMonths(2), today.minusMonths(2), LeaveStatus.APPROVED, null);
+        leave(thomas, LeaveType.PAID_LEAVE, today.minusMonths(3), today.minusMonths(3).plusDays(9), LeaveStatus.APPROVED, "Voyage");
+        leave(byEmail("karim.mansour@entreprise.fr"), LeaveType.UNPAID, today.minusMonths(1), today.minusMonths(1).plusDays(2),
+                LeaveStatus.REJECTED, "Projet personnel");
+        leave(byEmail("julie.moreau@entreprise.fr"), LeaveType.PAID_LEAVE, sameYearAnchor.plusDays(7), sameYearAnchor.plusDays(11),
+                LeaveStatus.PENDING, null);
+        log.info("Comptes de démonstration créés : admin/admin123, sarah.benali/employe123, thomas.martin/employe123");
+    }
+
+    private Employee byEmail(String email) {
+        return employeeRepository.findAll().stream().filter(e -> e.getEmail().equals(email)).findFirst().orElseThrow();
+    }
+
+    private void leave(Employee employee, LeaveType type, LocalDate start, LocalDate end, LeaveStatus status, String reason) {
+        if (start.getYear() != end.getYear() || WorkingDays.between(start, end) == 0) {
+            return; // keep demo data consistent with the business rules
+        }
+        LeaveRequest l = new LeaveRequest();
+        l.setEmployee(employee);
+        l.setType(type);
+        l.setStartDate(start);
+        l.setEndDate(end);
+        l.setWorkingDays(WorkingDays.between(start, end));
+        l.setReason(reason);
+        l.setStatus(status);
+        l.setCreatedAt(LocalDateTime.now(clock).minusDays(10));
+        if (status != LeaveStatus.PENDING) {
+            l.setDecidedBy("admin");
+            l.setDecidedAt(LocalDateTime.now(clock).minusDays(5));
+            if (status == LeaveStatus.REJECTED) {
+                l.setDecisionComment("Période de recrutement chargée");
+            }
+        }
+        leaveRepository.save(l);
     }
 
     private void employee(String first, String last, String job, String salary, String hired,
@@ -73,6 +151,6 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private static String stripAccents(String s) {
-        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
     }
 }
