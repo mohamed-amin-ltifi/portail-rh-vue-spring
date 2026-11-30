@@ -2,6 +2,18 @@
 
 Application full-stack de gestion des employés, des congés et de la communication interne : un front-end **VueJS 3 + Bootstrap 5** qui consomme une API REST **Spring Boot 3** sécurisée par **JWT**, dont la couche d'accès aux données repose sur **Hibernate (JPA)** et **PostgreSQL**. Le back-end est couvert par des tests unitaires et d'intégration **JUnit 5 + Mockito**.
 
+![Tableau de bord du portail RH](docs/screenshots/dashboard.jpg)
+
+## Captures d'écran
+
+| Calendrier des absences | Validation des congés |
+|---|---|
+| ![Calendrier des absences](docs/screenshots/calendrier.jpg) | ![Validation des congés](docs/screenshots/conges.jpg) |
+| **Fiche employé** | **Annonces** |
+| ![Fiche employé](docs/screenshots/fiche.jpg) | ![Annonces](docs/screenshots/annonces.jpg) |
+| **Annuaire des employés** | **Connexion** |
+| ![Annuaire des employés](docs/screenshots/employes.jpg) | ![Connexion](docs/screenshots/login.jpg) |
+
 ## Fonctionnalités
 
 - **Authentification et rôles** (Spring Security, JWT HS256, mots de passe BCrypt) :
