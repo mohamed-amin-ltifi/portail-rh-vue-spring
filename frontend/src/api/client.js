@@ -81,5 +81,24 @@ export const leavesApi = {
   create: (data) => send('POST', '/api/leaves', data),
   approve: (id, comment) => send('POST', `/api/leaves/${id}/approve`, { comment }),
   reject: (id, comment) => send('POST', `/api/leaves/${id}/reject`, { comment }),
-  cancel: (id) => send('POST', `/api/leaves/${id}/cancel`)
+  cancel: (id) => send('POST', `/api/leaves/${id}/cancel`),
+  calendar: (params) => send('GET', `/api/leaves/calendar${query(params)}`),
+  holidays: (year) => send('GET', `/api/leaves/holidays?year=${year}`)
+}
+
+export const announcementsApi = {
+  feed: (params) => send('GET', `/api/announcements${query(params)}`),
+  create: (data) => send('POST', '/api/announcements', data),
+  update: (id, data) => send('PUT', `/api/announcements/${id}`, data),
+  remove: (id) => send('DELETE', `/api/announcements/${id}`)
+}
+
+export const notificationsApi = {
+  feed: () => send('GET', '/api/notifications'),
+  markRead: (id) => send('POST', `/api/notifications/${id}/read`),
+  markAllRead: () => send('POST', '/api/notifications/read-all')
+}
+
+export const auditApi = {
+  search: (params) => send('GET', `/api/audit${query(params)}`)
 }

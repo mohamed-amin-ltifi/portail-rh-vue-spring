@@ -1,5 +1,6 @@
 package com.portail.employes.service;
 
+import com.portail.employes.dto.CalendarEntry;
 import com.portail.employes.dto.LeaveBalance;
 import com.portail.employes.dto.LeaveCreateRequest;
 import com.portail.employes.dto.LeaveResponse;
@@ -48,6 +49,12 @@ class LeaveServiceTest {
     @Mock
     private AppUserRepository userRepository;
 
+    @Mock
+    private AuditService auditService;
+
+    @Mock
+    private NotificationService notificationService;
+
     private LeaveService service;
     private Employee sarah;
     private Employee thomas;
@@ -55,7 +62,7 @@ class LeaveServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
-        service = new LeaveService(leaveRepository, employeeRepository, userRepository, clock, 25);
+        service = new LeaveService(leaveRepository, employeeRepository, userRepository, auditService, notificationService, clock, 25);
         sarah = employee(1L, "Sarah", "Benali");
         thomas = employee(2L, "Thomas", "Martin");
         lenient().when(userRepository.findByUsernameIgnoreCase("sarah"))
@@ -105,6 +112,8 @@ class LeaveServiceTest {
         assertThat(created.employeeName()).isEqualTo("Sarah Benali");
         assertThat(created.reason()).isEqualTo("Vacances");
         assertThat(created.createdAt()).isEqualTo(TODAY.atTime(9, 0));
+        verify(auditService).record(eq("sarah"), eq(AuditAction.CREATE), eq("LeaveRequest"), eq(100L), contains("Sarah Benali"));
+        verify(notificationService).notifyAdmins(contains("Nouvelle demande de congé de Sarah Benali (5 j"), eq("/conges"), eq("sarah"));
     }
 
     @Test
@@ -218,6 +227,8 @@ class LeaveServiceTest {
         assertThat(result.decidedBy()).isEqualTo("admin");
         assertThat(result.decisionComment()).isEqualTo("Bonnes vacances");
         assertThat(result.decidedAt()).isNotNull();
+        verify(notificationService).notifyEmployee(eq(1L), contains("a été validée : « Bonnes vacances »"), eq("/conges"));
+        verify(auditService).record(eq("admin"), eq(AuditAction.APPROVE), eq("LeaveRequest"), eq(50L), any());
     }
 
     @Test
@@ -235,6 +246,52 @@ class LeaveServiceTest {
         when(leaveRepository.findById(50L)).thenReturn(Optional.of(leave(sarah, LeaveStatus.APPROVED, NEXT_MONDAY)));
 
         assertThat(service.cancel("sarah", 50L).status()).isEqualTo(LeaveStatus.CANCELLED);
+        verify(notificationService).notifyAdmins(contains("a annulé sa demande validée"), eq("/conges"), eq("sarah"));
+    }
+
+    @Test
+    void cancel_byAdminNotifiesTheEmployee() {
+        when(leaveRepository.findById(50L)).thenReturn(Optional.of(leave(sarah, LeaveStatus.PENDING, NEXT_MONDAY)));
+
+        service.cancel("admin", 50L);
+
+        verify(notificationService).notifyEmployee(eq(1L), contains("annulé par les RH"), eq("/conges"));
+    }
+
+    @Test
+    void calendar_hidesOtherPeoplesLeaveTypeAndPendingRequestsFromEmployees() {
+        LeaveRequest own = leave(sarah, LeaveStatus.APPROVED, NEXT_MONDAY);
+        LeaveRequest other = leave(thomas, LeaveStatus.APPROVED, NEXT_MONDAY);
+        other.setType(LeaveType.SICK);
+        LocalDate from = LocalDate.of(2026, 6, 1);
+        LocalDate to = LocalDate.of(2026, 6, 30);
+        when(leaveRepository.findOverlapping(from, to, List.of(LeaveStatus.APPROVED), null)).thenReturn(List.of(own, other));
+
+        List<CalendarEntry> entries = service.calendar("sarah", from, to, null);
+
+        assertThat(entries).extracting(CalendarEntry::type).containsExactly(LeaveType.PAID_LEAVE, null);
+    }
+
+    @Test
+    void calendar_adminSeesPendingAndTypes() {
+        LeaveRequest other = leave(thomas, LeaveStatus.PENDING, NEXT_MONDAY);
+        other.setType(LeaveType.SICK);
+        LocalDate from = LocalDate.of(2026, 6, 1);
+        LocalDate to = LocalDate.of(2026, 6, 30);
+        when(leaveRepository.findOverlapping(from, to, LeaveStatus.ACTIVE, 3L)).thenReturn(List.of(other));
+
+        assertThat(service.calendar("admin", from, to, 3L)).singleElement()
+                .extracting(CalendarEntry::type, CalendarEntry::status)
+                .containsExactly(LeaveType.SICK, LeaveStatus.PENDING);
+    }
+
+    @Test
+    void calendar_rejectsInvalidOrTooLongRanges() {
+        assertThatThrownBy(() -> service.calendar("sarah", TODAY, TODAY.minusDays(1), null))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.calendar("sarah", TODAY, TODAY.plusDays(62), null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("62 jours");
     }
 
     @Test

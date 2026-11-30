@@ -6,6 +6,7 @@ import com.portail.employes.dto.PasswordChangeRequest;
 import com.portail.employes.dto.UserInfo;
 import com.portail.employes.exception.BusinessRuleException;
 import com.portail.employes.model.AppUser;
+import com.portail.employes.model.AuditAction;
 import com.portail.employes.repository.AppUserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
@@ -31,24 +32,34 @@ public class AuthService {
     private final AppUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
+    private final AuditService auditService;
     private final Clock clock;
     private final Duration validity;
 
     public AuthService(AppUserRepository userRepository, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
-                       Clock clock, @Value("${app.jwt.validity-hours:8}") long validityHours) {
+                       AuditService auditService, Clock clock,
+                       @Value("${app.jwt.validity-hours:8}") long validityHours) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
+        this.auditService = auditService;
         this.clock = clock;
         this.validity = Duration.ofHours(validityHours);
     }
 
-    @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
-        AppUser user = userRepository.findByUsernameIgnoreCase(request.username().trim())
+        String attempted = request.username().trim();
+        AppUser user = userRepository.findByUsernameIgnoreCase(attempted)
                 .filter(AppUser::isEnabled)
                 .filter(u -> passwordEncoder.matches(request.password(), u.getPasswordHash()))
-                .orElseThrow(() -> new BadCredentialsException("Identifiant ou mot de passe incorrect"));
+                .orElse(null);
+        if (user == null) {
+            String actor = attempted.length() > 60 ? attempted.substring(0, 60) : attempted;
+            auditService.recordIndependently(actor.toLowerCase(), AuditAction.LOGIN_FAILED, "AppUser", null,
+                    "Échec de connexion");
+            throw new BadCredentialsException("Identifiant ou mot de passe incorrect");
+        }
+        auditService.record(user.getUsername(), AuditAction.LOGIN, "AppUser", user.getId(), null);
 
         Instant now = clock.instant();
         Instant expiresAt = now.plus(validity);
@@ -75,6 +86,7 @@ public class AuthService {
             throw new BusinessRuleException("Le mot de passe actuel est incorrect");
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        auditService.record(user.getUsername(), AuditAction.PASSWORD_CHANGE, "AppUser", user.getId(), null);
     }
 
     private AppUser getUser(String username) {

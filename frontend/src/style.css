@@ -23,3 +23,24 @@ body { background: #f4f6fb; }
 :root { --bs-link-color: #2f4fd8; --bs-link-color-rgb: 47, 79, 216; --bs-link-hover-color: #2640b3; --bs-link-hover-color-rgb: 38, 64, 179; }
 .btn-outline-primary { --bs-btn-color: var(--portal-primary); --bs-btn-border-color: var(--portal-primary); --bs-btn-hover-bg: var(--portal-primary); --bs-btn-hover-border-color: var(--portal-primary); --bs-btn-active-bg: #2640b3; --bs-btn-active-border-color: #2640b3; }
 .pagination { --bs-pagination-active-bg: var(--portal-primary); --bs-pagination-active-border-color: var(--portal-primary); --bs-pagination-color: var(--portal-primary); }
+.notif-menu { width: 360px; max-width: 92vw; }
+.notif-list { max-height: 420px; overflow-y: auto; }
+.notif-list .dropdown-item { white-space: normal; border-bottom: 1px solid var(--bs-border-color-translucent); }
+.notif-list .dropdown-item.unread { background: rgba(47, 79, 216, .06); }
+.notif-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--portal-primary); flex-shrink: 0; }
+.announcement-body { white-space: pre-line; }
+/* Absence calendar */
+.cal-wrap { overflow-x: auto; }
+.cal { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .8rem; }
+.cal th, .cal td { border-bottom: 1px solid #eef0f6; text-align: center; padding: 0; height: 38px; min-width: 28px; }
+.cal th.name, .cal td.name { position: sticky; left: 0; background: #fff; text-align: left; padding: 0 .75rem; min-width: 190px; z-index: 1; border-right: 1px solid #eef0f6; }
+.cal thead th { font-weight: 500; color: var(--bs-secondary-color); height: 46px; line-height: 1.1; }
+.cal .off { background: #f4f6fb; }
+.cal .holiday { background: repeating-linear-gradient(45deg, #f4f6fb, #f4f6fb 4px, #e8ebf4 4px, #e8ebf4 8px); }
+.cal .today { box-shadow: inset 2px 0 0 var(--portal-primary), inset -2px 0 0 var(--portal-primary); }
+.cal thead .today { color: var(--portal-primary); font-weight: 700; }
+.cal .bar { display: block; height: 22px; margin: 0; }
+.cal .bar.start { border-top-left-radius: 6px; border-bottom-left-radius: 6px; margin-left: 2px; }
+.cal .bar.end { border-top-right-radius: 6px; border-bottom-right-radius: 6px; margin-right: 2px; }
+.cal .bar.pending { opacity: .55; background-image: repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(255,255,255,.5) 4px, rgba(255,255,255,.5) 8px); }
+.legend-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 4px; }

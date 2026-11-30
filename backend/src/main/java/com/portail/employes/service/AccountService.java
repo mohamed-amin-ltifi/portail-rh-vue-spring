@@ -5,6 +5,7 @@ import com.portail.employes.dto.AccountResponse;
 import com.portail.employes.exception.ConflictException;
 import com.portail.employes.exception.ResourceNotFoundException;
 import com.portail.employes.model.AppUser;
+import com.portail.employes.model.AuditAction;
 import com.portail.employes.model.Employee;
 import com.portail.employes.model.Role;
 import com.portail.employes.repository.AppUserRepository;
@@ -21,12 +22,14 @@ public class AccountService {
     private final AppUserRepository userRepository;
     private final EmployeeRepository employeeRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuditService auditService;
 
     public AccountService(AppUserRepository userRepository, EmployeeRepository employeeRepository,
-                          PasswordEncoder passwordEncoder) {
+                          PasswordEncoder passwordEncoder, AuditService auditService) {
         this.userRepository = userRepository;
         this.employeeRepository = employeeRepository;
         this.passwordEncoder = passwordEncoder;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -47,6 +50,9 @@ public class AccountService {
         }
         Role role = request.role() != null ? request.role() : Role.EMPLOYEE;
         AppUser user = new AppUser(username, passwordEncoder.encode(request.password()), role, employee);
-        return AccountResponse.from(userRepository.save(user));
+        AppUser saved = userRepository.save(user);
+        auditService.record(AuditAction.CREATE, "AppUser", saved.getId(),
+                username + " (" + role + ") pour " + employee.getFirstName() + " " + employee.getLastName());
+        return AccountResponse.from(saved);
     }
 }

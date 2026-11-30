@@ -4,6 +4,7 @@ import com.portail.employes.dto.DepartmentRequest;
 import com.portail.employes.dto.DepartmentResponse;
 import com.portail.employes.exception.ConflictException;
 import com.portail.employes.exception.ResourceNotFoundException;
+import com.portail.employes.model.AuditAction;
 import com.portail.employes.model.Department;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
@@ -20,10 +21,13 @@ public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
+    private final AuditService auditService;
 
-    public DepartmentService(DepartmentRepository departmentRepository, EmployeeRepository employeeRepository) {
+    public DepartmentService(DepartmentRepository departmentRepository, EmployeeRepository employeeRepository,
+                             AuditService auditService) {
         this.departmentRepository = departmentRepository;
         this.employeeRepository = employeeRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -47,6 +51,7 @@ public class DepartmentService {
             throw new ConflictException("Un département nommé '" + request.name().trim() + "' existe déjà");
         }
         Department saved = departmentRepository.save(new Department(request.name().trim(), request.description()));
+        auditService.record(AuditAction.CREATE, "Department", saved.getId(), saved.getName());
         return DepartmentResponse.from(saved, 0);
     }
 
@@ -57,6 +62,7 @@ public class DepartmentService {
         }
         department.setName(request.name().trim());
         department.setDescription(request.description());
+        auditService.record(AuditAction.UPDATE, "Department", id, department.getName());
         return DepartmentResponse.from(department, employeeRepository.countByDepartmentId(id));
     }
 
@@ -67,6 +73,7 @@ public class DepartmentService {
             throw new ConflictException("Impossible de supprimer le département : " + count + " employé(s) y sont rattachés");
         }
         departmentRepository.delete(department);
+        auditService.record(AuditAction.DELETE, "Department", id, department.getName());
     }
 
     Department getEntity(Long id) {

@@ -6,6 +6,7 @@ import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
 import com.portail.employes.repository.LeaveRequestRepository;
+import com.portail.employes.repository.NotificationRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,9 +46,13 @@ class EmployeeApiIntegrationTest {
     @Autowired
     private AppUserRepository userRepository;
 
+    @Autowired
+    private NotificationRepository notificationRepository;
+
     @AfterEach
     void cleanUp() {
         leaveRepository.deleteAll();
+        notificationRepository.deleteAll();
         userRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();

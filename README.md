@@ -1,6 +1,6 @@
 # Portail web d'entreprise — Gestion des employés
 
-Application full-stack de gestion des employés et des congés : un front-end **VueJS 3 + Bootstrap 5** qui consomme une API REST **Spring Boot 3** sécurisée par **JWT**, dont la couche d'accès aux données repose sur **Hibernate (JPA)** et **PostgreSQL**. Le back-end est couvert par des tests unitaires et d'intégration **JUnit 5 + Mockito**.
+Application full-stack de gestion des employés, des congés et de la communication interne : un front-end **VueJS 3 + Bootstrap 5** qui consomme une API REST **Spring Boot 3** sécurisée par **JWT**, dont la couche d'accès aux données repose sur **Hibernate (JPA)** et **PostgreSQL**. Le back-end est couvert par des tests unitaires et d'intégration **JUnit 5 + Mockito**.
 
 ## Fonctionnalités
 
@@ -11,7 +11,12 @@ Application full-stack de gestion des employés et des congés : un front-end **
   - calcul automatique des jours ouvrés, hors week-ends et **jours fériés français** (y compris Pâques, Ascension, Pentecôte) ;
   - détection des chevauchements avec les demandes en cours ou validées ;
   - **solde annuel de congés payés** (25 jours, configurable) : pris, en attente, restants.
-- **Tableau de bord** : effectif, absents du jour, demandes à traiter, salaire moyen (admin), effectif par département, répartition par statut, solde personnel.
+- **Calendrier des absences** : planning mensuel de l'équipe (filtrable par département) avec week-ends et jours fériés. Les employés ne voient que les absences validées, sans le motif des autres (un arrêt maladie reste privé). Les RH voient aussi les demandes en attente.
+- **Annonces** : fil d'actualités de l'entreprise publié par les RH, avec des catégories (information, événement, RH, informatique) et des annonces épinglées. Les dernières annonces apparaissent sur le tableau de bord.
+- **Notifications** : une cloche dans la barre de navigation, mise à jour automatiquement. Les RH sont prévenus des nouvelles demandes et des annulations ; l'employé est prévenu quand sa demande est validée, refusée ou annulée.
+- **Journal d'audit** (RH) : historique des créations, modifications, suppressions, validations, connexions et **tentatives de connexion échouées**, filtrable par utilisateur, objet et action.
+- **Documentation de l'API** : Swagger UI sur `/swagger-ui.html` (bouton *Authorize* pour coller le jeton JWT).
+- **Tableau de bord** : effectif, absents du jour, demandes à traiter, salaire moyen (admin), dernières annonces, effectif par département, répartition par statut, solde personnel.
 - **Employés** : liste paginée et triable, recherche plein texte, filtres par département et par statut, création / modification / suppression, **export CSV** (compatible Excel, protégé contre l'injection de formules).
 - **Fiche employé** : informations, ancienneté, solde et historique des congés, création du compte d'accès au portail.
 - **Départements** : création, renommage, suppression (refusée tant que des employés y sont rattachés).
@@ -31,7 +36,7 @@ Application full-stack de gestion des employés et des congés : un front-end **
 | Couche | Technologies |
 |---|---|
 | Front-end | VueJS 3 (Composition API), Vue Router, Bootstrap 5, Bootstrap Icons, Vite |
-| Back-end | Java 21, Spring Boot 3.5 (Web, Data JPA, Validation, Security, OAuth2 Resource Server), Maven |
+| Back-end | Java 21, Spring Boot 3.5 (Web, Data JPA, Validation, Security, OAuth2 Resource Server), springdoc-openapi, Maven |
 | Persistance | Hibernate / JPA, PostgreSQL 16 |
 | Tests | JUnit 5, Mockito, AssertJ, MockMvc, H2 (mode PostgreSQL) |
 
@@ -47,6 +52,8 @@ frontend/  (Vue 3 + Bootstrap)          backend/  (Spring Boot)
                                          Employee ──N:1──▶ Department
                                          LeaveRequest ──N:1──▶ Employee
                                          AppUser ──1:1──▶ Employee
+                                         Notification ──N:1──▶ AppUser
+                                         Announcement, AuditEntry
                                  │
                                  ▼
                             PostgreSQL
@@ -66,6 +73,13 @@ Toutes les routes (sauf la connexion) exigent l'en-tête `Authorization: Bearer 
 | POST | `/api/leaves` | connecté | Nouvelle demande |
 | POST | `/api/leaves/{id}/approve` · `/reject` | admin | Validation / refus |
 | POST | `/api/leaves/{id}/cancel` | demandeur ou admin | Annulation |
+| GET | `/api/leaves/calendar?from=&to=&departmentId=` | connecté | Calendrier des absences (62 jours max) |
+| GET | `/api/leaves/holidays?year=` | connecté | Jours fériés de l'année |
+| GET | `/api/announcements?category=` | connecté | Fil d'annonces |
+| POST / PUT / DELETE | `/api/announcements[/{id}]` | admin | Gestion des annonces |
+| GET | `/api/notifications` | connecté | Mes notifications + nombre de non lues |
+| POST | `/api/notifications/{id}/read` · `/read-all` | connecté | Marquer comme lue(s) |
+| GET | `/api/audit?actor=&entityType=&action=` | admin | Journal d'audit |
 | GET | `/api/employees/export` | admin | Export CSV |
 | GET / POST | `/api/employees/{id}/account` | admin | Compte d'accès de l'employé |
 
@@ -98,7 +112,7 @@ npm install
 npm run dev
 ```
 
-Variables d'environnement du back-end : `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (32 caractères minimum, **à définir en production**), `CORS_ORIGINS`, `SEED_DATA` (`false` pour ne pas insérer les données de démonstration).
+Variables d'environnement du back-end : `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (32 caractères minimum, **à définir en production**), `API_DOCS_ENABLED` (`false` pour désactiver Swagger en production), `CORS_ORIGINS`, `SEED_DATA` (`false` pour ne pas insérer les données de démonstration).
 
 ## Tests
 
@@ -107,10 +121,10 @@ cd backend
 mvn test
 ```
 
-71 tests, sans base de données externe (H2 en mode PostgreSQL) :
+84 tests, sans base de données externe (H2 en mode PostgreSQL) :
 
-- **Tests unitaires (Mockito)** — `EmployeeServiceTest`, `DepartmentServiceTest`, `LeaveServiceTest` : règles métier isolées (chevauchements, solde insuffisant, droits du demandeur, workflow de validation, export CSV), avec une horloge figée pour des dates reproductibles.
+- **Tests unitaires (Mockito)** — `EmployeeServiceTest`, `DepartmentServiceTest`, `LeaveServiceTest`, `NotificationServiceTest` : règles métier isolées (chevauchements, solde insuffisant, droits du demandeur, workflow de validation, confidentialité du calendrier, destinataires des notifications, traces d'audit, export CSV), avec une horloge figée pour des dates reproductibles.
 - **Calcul des jours ouvrés** — `WorkingDaysTest` : date de Pâques, jours fériés fixes et mobiles.
 - **Tests de la couche web** — `EmployeeControllerTest` (`@WebMvcTest` + Spring Security) : codes HTTP, validation, 401 / 403 selon le rôle, masquage du salaire.
 - **Tests de la couche de données** — `EmployeeRepositoryTest` (`@DataJpaTest`) : requêtes JPQL de recherche, pagination, agrégats, contrainte d'unicité.
-- **Tests d'intégration** — `EmployeeApiIntegrationTest`, `SecurityAndLeaveIntegrationTest` (`@SpringBootTest`) : scénarios complets avec de vrais JWT — connexion, contrôle d'accès, workflow de congé de bout en bout, création de compte, changement de mot de passe.
+- **Tests d'intégration** — `EmployeeApiIntegrationTest`, `SecurityAndLeaveIntegrationTest`, `PortalFeaturesIntegrationTest` (`@SpringBootTest`) : scénarios complets avec de vrais JWT — connexion, contrôle d'accès, workflow de congé, création de compte, changement de mot de passe, annonces, notifications échangées entre employé et RH, journal d'audit (y compris les connexions échouées), calendrier et documentation OpenAPI.

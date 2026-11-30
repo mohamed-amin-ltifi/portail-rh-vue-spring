@@ -4,7 +4,9 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /** Counts working days (Monday–Friday, excluding French public holidays). */
 public final class WorkingDays {
@@ -43,6 +45,24 @@ public final class WorkingDays {
             return true;
         }
         return movableHolidays(date.getYear()).contains(date);
+    }
+
+    /** All French public holidays of a year, sorted, with their names. */
+    public static Map<LocalDate, String> holidays(int year) {
+        Map<LocalDate, String> days = new TreeMap<>();
+        days.put(LocalDate.of(year, 1, 1), "Jour de l'an");
+        days.put(LocalDate.of(year, 5, 1), "Fête du travail");
+        days.put(LocalDate.of(year, 5, 8), "Victoire 1945");
+        days.put(LocalDate.of(year, 7, 14), "Fête nationale");
+        days.put(LocalDate.of(year, 8, 15), "Assomption");
+        days.put(LocalDate.of(year, 11, 1), "Toussaint");
+        days.put(LocalDate.of(year, 11, 11), "Armistice 1918");
+        days.put(LocalDate.of(year, 12, 25), "Noël");
+        LocalDate easter = easterSunday(year);
+        days.put(easter.plusDays(1), "Lundi de Pâques");
+        days.put(easter.plusDays(39), "Ascension");
+        days.put(easter.plusDays(50), "Lundi de Pentecôte");
+        return days;
     }
 
     /** Lundi de Pâques, Ascension, Lundi de Pentecôte. */

@@ -9,11 +9,13 @@ import com.portail.employes.exception.ResourceNotFoundException;
 import com.portail.employes.model.Department;
 import com.portail.employes.model.Employee;
 import com.portail.employes.model.EmployeeStatus;
+import com.portail.employes.model.AuditAction;
 import com.portail.employes.model.LeaveStatus;
 import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
 import com.portail.employes.repository.LeaveRequestRepository;
+import com.portail.employes.repository.NotificationRepository;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -34,14 +36,19 @@ public class EmployeeService {
     private final DepartmentRepository departmentRepository;
     private final LeaveRequestRepository leaveRepository;
     private final AppUserRepository userRepository;
+    private final NotificationRepository notificationRepository;
+    private final AuditService auditService;
     private final Clock clock;
 
     public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
-                           LeaveRequestRepository leaveRepository, AppUserRepository userRepository, Clock clock) {
+                           LeaveRequestRepository leaveRepository, AppUserRepository userRepository,
+                           NotificationRepository notificationRepository, AuditService auditService, Clock clock) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
         this.leaveRepository = leaveRepository;
         this.userRepository = userRepository;
+        this.notificationRepository = notificationRepository;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
@@ -92,7 +99,9 @@ public class EmployeeService {
         }
         Employee employee = new Employee();
         apply(employee, request, email);
-        return EmployeeResponse.from(employeeRepository.save(employee));
+        Employee saved = employeeRepository.save(employee);
+        auditService.record(AuditAction.CREATE, "Employee", saved.getId(), fullName(saved) + " (" + email + ")");
+        return EmployeeResponse.from(saved);
     }
 
     public EmployeeResponse update(Long id, EmployeeRequest request) {
@@ -102,14 +111,21 @@ public class EmployeeService {
             throw new ConflictException("Un employé utilise déjà l'email " + email);
         }
         apply(employee, request, email);
+        auditService.record(AuditAction.UPDATE, "Employee", id, fullName(employee));
         return EmployeeResponse.from(employee);
     }
 
     public void delete(Long id) {
         Employee employee = getEntity(id);
         leaveRepository.deleteByEmployeeId(id);
+        notificationRepository.deleteByRecipientEmployeeId(id);
         userRepository.deleteByEmployeeId(id);
         employeeRepository.delete(employee);
+        auditService.record(AuditAction.DELETE, "Employee", id, fullName(employee) + " (" + employee.getEmail() + ")");
+    }
+
+    private static String fullName(Employee e) {
+        return e.getFirstName() + " " + e.getLastName();
     }
 
     @Transactional(readOnly = true)

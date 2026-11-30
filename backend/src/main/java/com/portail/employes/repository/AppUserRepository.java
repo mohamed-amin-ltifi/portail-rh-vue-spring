@@ -6,6 +6,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.portail.employes.model.Role;
+
+import java.util.List;
 import java.util.Optional;
 
 public interface AppUserRepository extends JpaRepository<AppUser, Long> {
@@ -15,6 +18,8 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByEmployeeId(Long employeeId);
 
     boolean existsByUsernameIgnoreCase(String username);
+
+    List<AppUser> findByRoleAndEnabledTrue(Role role);
 
     boolean existsByEmployeeId(Long employeeId);
 

@@ -12,7 +12,10 @@ import EmployeesView from './views/EmployeesView.vue'
 import EmployeeDetailView from './views/EmployeeDetailView.vue'
 import DepartmentsView from './views/DepartmentsView.vue'
 import LeavesView from './views/LeavesView.vue'
-import { isAuthenticated } from './auth'
+import CalendarView from './views/CalendarView.vue'
+import AnnouncementsView from './views/AnnouncementsView.vue'
+import AuditView from './views/AuditView.vue'
+import { isAuthenticated, isAdmin } from './auth'
 import { setUnauthorizedHandler } from './api/client'
 
 const router = createRouter({
@@ -24,6 +27,9 @@ const router = createRouter({
     { path: '/employes/:id', name: 'employee', component: EmployeeDetailView, props: true, meta: { title: 'Fiche employé' } },
     { path: '/departements', name: 'departments', component: DepartmentsView, meta: { title: 'Départements' } },
     { path: '/conges', name: 'leaves', component: LeavesView, meta: { title: 'Congés' } },
+    { path: '/calendrier', name: 'calendar', component: CalendarView, meta: { title: 'Calendrier des absences' } },
+    { path: '/annonces', name: 'announcements', component: AnnouncementsView, meta: { title: 'Annonces' } },
+    { path: '/journal', name: 'audit', component: AuditView, meta: { title: "Journal d'audit", admin: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' }
   ]
 })
@@ -33,6 +39,7 @@ router.beforeEach((to) => {
     return { name: 'login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
   }
   if (to.name === 'login' && isAuthenticated.value) return { name: 'dashboard' }
+  if (to.meta.admin && !isAdmin.value) return { name: 'dashboard' }
 })
 
 router.afterEach((to) => {

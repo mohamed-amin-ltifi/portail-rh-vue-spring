@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 
 public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long> {
 
@@ -49,6 +50,19 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
                         @Param("to") LocalDate to);
 
     long countByStatus(LeaveStatus status);
+
+    @EntityGraph(attributePaths = {"employee", "employee.department"})
+    @Query("""
+            select l from LeaveRequest l
+            where l.status in :statuses
+              and l.startDate <= :to and l.endDate >= :from
+              and (:departmentId is null or l.employee.department.id = :departmentId)
+            order by l.employee.lastName, l.employee.firstName, l.startDate
+            """)
+    List<LeaveRequest> findOverlapping(@Param("from") LocalDate from,
+                                       @Param("to") LocalDate to,
+                                       @Param("statuses") Collection<LeaveStatus> statuses,
+                                       @Param("departmentId") Long departmentId);
 
     @Query("""
             select count(distinct l.employee.id) from LeaveRequest l

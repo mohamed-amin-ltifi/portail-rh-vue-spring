@@ -14,6 +14,8 @@ import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
 import com.portail.employes.repository.LeaveRequestRepository;
+import com.portail.employes.repository.NotificationRepository;
+import com.portail.employes.model.AuditAction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,6 +54,12 @@ class EmployeeServiceTest {
     @Mock
     private AppUserRepository userRepository;
 
+    @Mock
+    private NotificationRepository notificationRepository;
+
+    @Mock
+    private AuditService auditService;
+
     private static final LocalDate TODAY = LocalDate.of(2026, 6, 10);
 
     private EmployeeService employeeService;
@@ -61,7 +69,8 @@ class EmployeeServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
-        employeeService = new EmployeeService(employeeRepository, departmentRepository, leaveRepository, userRepository, clock);
+        employeeService = new EmployeeService(employeeRepository, departmentRepository, leaveRepository, userRepository,
+                notificationRepository, auditService, clock);
         it = new Department("Informatique", "Dev");
         it.setId(1L);
     }
@@ -94,6 +103,7 @@ class EmployeeServiceTest {
         assertThat(saved.getDepartment()).isSameAs(it);
         assertThat(created.id()).isEqualTo(10L);
         assertThat(created.departmentName()).isEqualTo("Informatique");
+        verify(auditService).record(AuditAction.CREATE, "Employee", 10L, "Sarah Benali (sarah@entreprise.fr)");
     }
 
     @Test
@@ -158,7 +168,9 @@ class EmployeeServiceTest {
         employeeService.delete(3L);
 
         verify(leaveRepository).deleteByEmployeeId(3L);
+        verify(notificationRepository).deleteByRecipientEmployeeId(3L);
         verify(userRepository).deleteByEmployeeId(3L);
+        verify(auditService).record(eq(AuditAction.DELETE), eq("Employee"), eq(3L), any());
         verify(employeeRepository).delete(existing);
     }
 

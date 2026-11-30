@@ -1,10 +1,12 @@
 package com.portail.employes.config;
 
 import com.portail.employes.model.*;
+import com.portail.employes.repository.AnnouncementRepository;
 import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
 import com.portail.employes.repository.LeaveRequestRepository;
+import com.portail.employes.repository.NotificationRepository;
 import com.portail.employes.service.WorkingDays;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,13 +38,18 @@ public class DataSeeder implements CommandLineRunner {
     private final EmployeeRepository employeeRepository;
     private final AppUserRepository userRepository;
     private final LeaveRequestRepository leaveRepository;
+    private final AnnouncementRepository announcementRepository;
+    private final NotificationRepository notificationRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
     private int sequence = 1;
 
     public DataSeeder(DepartmentRepository departmentRepository, EmployeeRepository employeeRepository,
                       AppUserRepository userRepository, LeaveRequestRepository leaveRepository,
+                      AnnouncementRepository announcementRepository, NotificationRepository notificationRepository,
                       PasswordEncoder passwordEncoder, Clock clock) {
+        this.announcementRepository = announcementRepository;
+        this.notificationRepository = notificationRepository;
         this.departmentRepository = departmentRepository;
         this.employeeRepository = employeeRepository;
         this.userRepository = userRepository;
@@ -60,6 +67,37 @@ public class DataSeeder implements CommandLineRunner {
         if (userRepository.count() == 0) {
             seedAccountsAndLeaves();
         }
+        if (announcementRepository.count() == 0) {
+            seedAnnouncements();
+        }
+    }
+
+    private void seedAnnouncements() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        announcement("Bienvenue sur le nouveau portail RH", AnnouncementCategory.INFO, true, now.minusDays(6),
+                "Le portail RH remplace les formulaires papier. Vous pouvez désormais poser vos congés, suivre votre "
+                        + "solde et consulter l'annuaire de l'entreprise en ligne. Pensez à changer votre mot de passe "
+                        + "lors de votre première connexion.");
+        announcement("Soirée de fin d'année le 18 décembre", AnnouncementCategory.EVENT, false, now.minusDays(3),
+                "Toute l'équipe est conviée à la soirée de fin d'année, à partir de 19 h dans les locaux. "
+                        + "Merci de confirmer votre présence auprès des RH avant le 12 décembre.");
+        announcement("Rappel : posez vos congés de fin d'année", AnnouncementCategory.HR, false, now.minusDays(2),
+                "Les demandes de congés pour la période des fêtes doivent être déposées au plus tard deux semaines "
+                        + "à l'avance afin de garantir la continuité de service.");
+        announcement("Maintenance du VPN samedi matin", AnnouncementCategory.IT, false, now.minusDays(1),
+                "Le VPN sera indisponible samedi de 8 h à 12 h pour une mise à jour de sécurité.");
+    }
+
+    private void announcement(String title, AnnouncementCategory category, boolean pinned, LocalDateTime at, String content) {
+        Announcement a = new Announcement();
+        a.setTitle(title);
+        a.setContent(content);
+        a.setCategory(category);
+        a.setPinned(pinned);
+        a.setAuthorUsername("admin");
+        a.setAuthorName("Camille Dubois");
+        a.setCreatedAt(at);
+        announcementRepository.save(a);
     }
 
     private void seedDirectory() {
@@ -105,6 +143,12 @@ public class DataSeeder implements CommandLineRunner {
                 LeaveStatus.REJECTED, "Projet personnel");
         leave(byEmail("julie.moreau@entreprise.fr"), LeaveType.PAID_LEAVE, sameYearAnchor.plusDays(7), sameYearAnchor.plusDays(11),
                 LeaveStatus.PENDING, null);
+        AppUser admin = userRepository.findByUsernameIgnoreCase("admin").orElseThrow();
+        LocalDateTime now = LocalDateTime.now(clock);
+        notificationRepository.save(new Notification(admin, "Nouvelle demande de congé de Sarah Benali", "/conges", now.minusDays(1)));
+        notificationRepository.save(new Notification(admin, "Nouvelle demande de congé de Julie Moreau", "/conges", now.minusHours(5)));
+        AppUser sarahUser = userRepository.findByUsernameIgnoreCase("sarah.benali").orElseThrow();
+        notificationRepository.save(new Notification(sarahUser, "Votre RTT a été validée", "/conges", now.minusDays(20)));
         log.info("Comptes de démonstration créés : admin/admin123, sarah.benali/employe123, thomas.martin/employe123");
     }
 

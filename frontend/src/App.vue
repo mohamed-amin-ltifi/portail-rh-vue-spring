@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { toasts } from './toast'
 import { session, isAdmin, clearSession } from './auth'
 import PasswordDialog from './components/PasswordDialog.vue'
+import NotificationBell from './components/NotificationBell.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,7 +17,7 @@ function logout() {
 </script>
 
 <template>
-  <nav v-if="!route.meta.public" class="navbar navbar-expand-md bg-white border-bottom sticky-top">
+  <nav v-if="!route.meta.public" class="navbar navbar-expand-lg bg-white border-bottom sticky-top">
     <div class="container">
       <RouterLink class="navbar-brand d-flex align-items-center gap-2 fw-semibold" to="/">
         <span class="logo"><i class="bi bi-buildings"></i></span> Portail RH
@@ -26,10 +27,10 @@ function logout() {
         <span class="navbar-toggler-icon"></span>
       </button>
       <div id="mainNav" class="collapse navbar-collapse">
-        <ul class="navbar-nav ms-auto align-items-md-center">
+        <ul class="navbar-nav ms-auto align-items-lg-center">
           <li class="nav-item">
             <RouterLink class="nav-link" exact-active-class="active fw-semibold" to="/">
-              <i class="bi bi-speedometer2 me-1"></i>Tableau de bord
+              <i class="bi bi-house me-1"></i>Accueil
             </RouterLink>
           </li>
           <li class="nav-item">
@@ -47,7 +48,20 @@ function logout() {
               <i class="bi bi-calendar-check me-1"></i>Congés
             </RouterLink>
           </li>
-          <li class="nav-item dropdown ms-md-3">
+          <li class="nav-item">
+            <RouterLink class="nav-link" active-class="active fw-semibold" to="/calendrier">
+              <i class="bi bi-calendar3 me-1"></i>Calendrier
+            </RouterLink>
+          </li>
+          <li class="nav-item">
+            <RouterLink class="nav-link" active-class="active fw-semibold" to="/annonces">
+              <i class="bi bi-megaphone me-1"></i>Annonces
+            </RouterLink>
+          </li>
+          <li class="nav-item ms-lg-2">
+            <NotificationBell :key="session.user?.username" />
+          </li>
+          <li class="nav-item dropdown ms-lg-1">
             <button class="nav-link dropdown-toggle d-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false">
               <span class="avatar avatar-sm bg-primary">{{ session.user?.displayName?.[0] }}</span>
               <span class="text-start lh-sm">
@@ -60,6 +74,12 @@ function logout() {
                 <RouterLink class="dropdown-item" :to="`/employes/${session.user.employeeId}`"><i class="bi bi-person me-2"></i>Ma fiche</RouterLink>
               </li>
               <li><button class="dropdown-item" @click="showPassword = true"><i class="bi bi-key me-2"></i>Changer le mot de passe</button></li>
+              <template v-if="isAdmin">
+                <li><hr class="dropdown-divider"></li>
+                <li><h6 class="dropdown-header">Administration</h6></li>
+                <li><RouterLink class="dropdown-item" to="/journal"><i class="bi bi-journal-text me-2"></i>Journal d'audit</RouterLink></li>
+                <li><a class="dropdown-item" href="/swagger-ui.html" target="_blank" rel="noopener"><i class="bi bi-code-slash me-2"></i>Documentation API</a></li>
+              </template>
               <li><hr class="dropdown-divider"></li>
               <li><button class="dropdown-item text-danger" @click="logout"><i class="bi bi-box-arrow-right me-2"></i>Déconnexion</button></li>
             </ul>

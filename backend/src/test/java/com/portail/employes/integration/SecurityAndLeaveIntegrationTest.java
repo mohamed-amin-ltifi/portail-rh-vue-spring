@@ -6,6 +6,7 @@ import com.portail.employes.repository.AppUserRepository;
 import com.portail.employes.repository.DepartmentRepository;
 import com.portail.employes.repository.EmployeeRepository;
 import com.portail.employes.repository.LeaveRequestRepository;
+import com.portail.employes.repository.NotificationRepository;
 import com.portail.employes.service.WorkingDays;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,7 @@ class SecurityAndLeaveIntegrationTest {
     @Autowired private DepartmentRepository departmentRepository;
     @Autowired private AppUserRepository userRepository;
     @Autowired private LeaveRequestRepository leaveRepository;
+    @Autowired private NotificationRepository notificationRepository;
 
     private Employee sarah;
 
@@ -63,6 +65,7 @@ class SecurityAndLeaveIntegrationTest {
     @AfterEach
     void cleanUp() {
         leaveRepository.deleteAll();
+        notificationRepository.deleteAll();
         userRepository.deleteAll();
         employeeRepository.deleteAll();
         departmentRepository.deleteAll();

@@ -5,12 +5,16 @@ import com.portail.employes.model.LeaveStatus;
 import com.portail.employes.service.LeaveService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/leaves")
@@ -30,6 +34,20 @@ public class LeaveController {
             @RequestParam(required = false) LeaveStatus status,
             @PageableDefault(size = 10, sort = "startDate", direction = Sort.Direction.DESC) Pageable pageable) {
         return leaveService.search(auth.getName(), employeeId, status, pageable);
+    }
+
+    /** Absence calendar for a period (max 62 days). */
+    @GetMapping("/calendar")
+    public List<CalendarEntry> calendar(Authentication auth,
+                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                        @RequestParam(required = false) Long departmentId) {
+        return leaveService.calendar(auth.getName(), from, to, departmentId);
+    }
+
+    @GetMapping("/holidays")
+    public List<PublicHoliday> holidays(@RequestParam int year) {
+        return leaveService.holidays(year);
     }
 
     @GetMapping("/balance")

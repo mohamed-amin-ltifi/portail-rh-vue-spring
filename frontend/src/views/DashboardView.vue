@@ -1,23 +1,27 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { employeesApi, leavesApi } from '../api/client'
+import { employeesApi, leavesApi, announcementsApi } from '../api/client'
 import { session, isAdmin } from '../auth'
 import { formatSalary, formatDate, LEAVE_TYPES } from '../format'
 import LeaveBalanceCard from '../components/LeaveBalanceCard.vue'
+import AnnouncementCard from '../components/AnnouncementCard.vue'
 
 const stats = ref(null)
 const pending = ref([])
 const balance = ref(null)
+const announcements = ref([])
 const error = ref('')
 
 onMounted(async () => {
   try {
-    const [s, p, b] = await Promise.all([
+    const [s, p, b, a] = await Promise.all([
       employeesApi.stats(),
       leavesApi.search({ status: 'PENDING', size: 5, sort: 'startDate,asc' }).catch(() => null),
-      session.user?.employeeId ? leavesApi.balance() : null
+      session.user?.employeeId ? leavesApi.balance() : null,
+      announcementsApi.feed({ size: 3 }).catch(() => null)
     ])
     stats.value = s
+    announcements.value = a?.content ?? []
     pending.value = p?.content ?? []
     balance.value = b
   } catch (e) {
@@ -29,7 +33,7 @@ const cards = computed(() => {
   const s = stats.value
   const list = [
     { label: 'Employés', value: s.totalEmployees, icon: 'bi-people', bg: 'bg-primary-subtle text-primary', to: '/employes' },
-    { label: 'Absents aujourd\'hui', value: s.employeesOnLeaveToday, icon: 'bi-airplane', bg: 'bg-info-subtle text-info', to: '/conges' },
+    { label: 'Absents aujourd\'hui', value: s.employeesOnLeaveToday, icon: 'bi-airplane', bg: 'bg-info-subtle text-info', to: '/calendrier' },
     { label: 'Départements', value: s.totalDepartments, icon: 'bi-diagram-3', bg: 'bg-success-subtle text-success', to: '/departements' }
   ]
   if (isAdmin.value) {
@@ -68,6 +72,20 @@ const firstName = computed(() => session.user?.displayName?.split(' ')[0])
             </div>
           </div>
         </component>
+      </div>
+    </div>
+
+    <div v-if="announcements.length" class="mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0"><i class="bi bi-megaphone me-1"></i>Dernières annonces</h2>
+        <RouterLink to="/annonces" class="small">Toutes les annonces</RouterLink>
+      </div>
+      <div class="row g-3">
+        <div v-for="a in announcements" :key="a.id" class="col-md-4">
+          <RouterLink to="/annonces" class="text-decoration-none text-body d-block h-100">
+            <AnnouncementCard :announcement="a" compact />
+          </RouterLink>
+        </div>
       </div>
     </div>
 

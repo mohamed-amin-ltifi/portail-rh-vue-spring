@@ -43,4 +43,12 @@ class WorkingDaysTest {
     void singleDay() {
         assertThat(WorkingDays.between(LocalDate.of(2026, 6, 10), LocalDate.of(2026, 6, 10))).isEqualTo(1);
     }
+
+    @Test
+    void listsElevenNamedHolidaysInDateOrder() {
+        var holidays = WorkingDays.holidays(2026);
+        assertThat(holidays).hasSize(11);
+        assertThat(new java.util.ArrayList<>(holidays.keySet())).isSorted();
+        assertThat(holidays.get(LocalDate.of(2026, 5, 14))).isEqualTo("Ascension");
+    }
 }
